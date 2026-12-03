@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+/build/
+/dist/
+/addon/quadweave/bin/
+.DS_Store

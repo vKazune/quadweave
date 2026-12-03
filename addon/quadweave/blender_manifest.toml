@@ -1,0 +1,24 @@
+schema_version = "1.0.0"
+
+id = "quadweave"
+version = "1.1.0"
+name = "QuadWeave"
+tagline = "Automatic quad remeshing with clean edge flow"
+maintainer = "vKazune"
+type = "add-on"
+website = "https://github.com/vKazune/quadweave"
+
+blender_version_min = "4.2.0"
+
+license = ["SPDX:GPL-3.0-or-later"]
+copyright = [
+  "2026 vKazune",
+  "2021 Nico Pietroni, Stefano Nuvoli, Thomas Alderighi, Paolo Cignoni, Marco Tarini (QuadWild)",
+  "2023 Martin Heistermann, Jethro Warnett, David Bommes (Bi-MDF solver)",
+]
+
+tags = ["Mesh", "Modeling"]
+platforms = ["windows-x64", "linux-x64", "macos-arm64", "macos-x64"]
+
+[permissions]
+files = "Stores temporary mesh files while the remeshing engine runs"

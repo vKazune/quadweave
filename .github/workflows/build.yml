@@ -1,0 +1,215 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  engine:
+    name: Engine (${{ matrix.platform }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-x64
+            os: ubuntu-24.04
+            cmake: -DQW_STATIC=ON
+          - platform: windows-x64
+            os: ubuntu-24.04
+            cmake: -DCMAKE_TOOLCHAIN_FILE=$PWD/engine/toolchains/mingw-w64-x86_64.cmake
+          - platform: macos-arm64
+            os: macos-14
+            cmake: -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+          - platform: macos-x64
+            os: macos-14
+            cmake: -DCMAKE_OSX_ARCHITECTURES=x86_64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install MinGW-w64
+        if: matrix.platform == 'windows-x64'
+        run: sudo apt-get update && sudo apt-get install -y g++-mingw-w64-x86-64-posix
+
+      - name: Configure
+        run: >
+          cmake -S engine -B build -DCMAKE_BUILD_TYPE=Release
+          -DQW_ROOT="$PWD/third_party/quadwild-bimdf"
+          -DQW_DEPS="$PWD/third_party/deps"
+          ${{ matrix.cmake }}
+
+      - name: Build
+        run: |
+          set -o pipefail
+          cmake --build build --parallel 3 2>&1 | tee build.log
+
+      - name: Report compile errors
+        if: failure()
+        run: |
+          grep -E "error|Error|undefined|multiple definition" build.log | head -25 | while read -r line; do
+            echo "::error::${line}"
+          done
+
+      - name: Strip
+        run: |
+          case "${{ matrix.platform }}" in
+            linux-x64) strip -s build/bin/quadwild build/bin/quad_from_patches ;;
+            windows-x64) x86_64-w64-mingw32-strip -s build/bin/*.exe ;;
+            macos-*)
+              strip -x build/bin/quadwild build/bin/quad_from_patches
+              codesign --force -s - build/bin/quadwild build/bin/quad_from_patches
+              ;;
+          esac
+          ls -l build/bin
+
+      - name: Try the engine
+        run: |
+          case "${{ matrix.platform }}" in
+            linux-x64 | macos-arm64)
+              python3 tests/engine_smoke.py build/bin
+              ;;
+            macos-x64)
+              if arch -x86_64 /usr/bin/true 2>/dev/null; then
+                python3 tests/engine_smoke.py build/bin arch -x86_64
+              else
+                echo "::notice::Rosetta is not available here, so the Intel build was not run"
+              fi
+              ;;
+            windows-x64)
+              echo "Runs on Windows in the test job"
+              ;;
+          esac
+
+      - name: Collect
+        run: |
+          mkdir -p "out/${{ matrix.platform }}"
+          cp build/bin/* "out/${{ matrix.platform }}/"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: engine-${{ matrix.platform }}
+          path: out
+          if-no-files-found: error
+
+  package:
+    name: Package
+    needs: engine
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Blender's Python module
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxxf86vm1 libxfixes3 libxi6 libxkbcommon0 libgl1 libegl1 libsm6 libxrender1
+          pip install bpy==4.2.0
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: engine-*
+          path: bin
+          merge-multiple: true
+
+      - name: Build the extension and the update feed
+        run: python tools/package.py --bin bin --out dist
+
+      - name: Install from the feed
+        env:
+          BLENDER_USER_RESOURCES: ${{ runner.temp }}/blender-feed
+        run: |
+          mkdir -p "$BLENDER_USER_RESOURCES"
+          python tests/feed_test.py dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: extension
+          path: dist
+          if-no-files-found: error
+
+  test:
+    name: Blender ${{ matrix.blender }} on ${{ matrix.os }}
+    needs: package
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-14]
+        blender: ["4.2.0", "5.3.0"]
+        include:
+          - blender: "4.2.0"
+            python: "3.11"
+          - blender: "5.3.0"
+            python: "3.13"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Install system libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxxf86vm1 libxfixes3 libxi6 libxkbcommon0 libgl1 libegl1 libsm6 libxrender1
+
+      - name: Install Blender's Python module
+        run: pip install bpy==${{ matrix.blender }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: extension
+          path: dist
+
+      - name: Install the zip and remesh
+        env:
+          BLENDER_USER_RESOURCES: ${{ runner.temp }}/blender-user
+        run: |
+          mkdir -p "$BLENDER_USER_RESOURCES"
+          python tests/smoke_test.py dist/quadweave-*.zip
+
+  release:
+    name: Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: test
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: extension
+          path: dist
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          test -f "dist/quadweave-${version}.zip" || {
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match the version in blender_manifest.toml"
+            exit 1
+          }
+          python3 tools/release_notes.py "${version}" > notes.md
+          gh release create "${GITHUB_REF_NAME}" "dist/quadweave-${version}.zip" dist/index.json \
+            --title "QuadWeave ${version}" --notes-file notes.md
