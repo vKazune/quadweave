@@ -58,3 +58,7 @@ def main():
 
 if __name__ == "__main__":
     main()
+    # Blender's Python module can crash while the interpreter shuts down,
+    # after everything has passed. Leave before it gets the chance.
+    sys.stdout.flush()
+    os._exit(0)

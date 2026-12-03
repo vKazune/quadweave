@@ -39,7 +39,7 @@ jobs:
             os: macos-latest
             cmake: -DCMAKE_OSX_ARCHITECTURES=x86_64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install MinGW-w64
         if: matrix.platform == 'windows-x64'
@@ -99,7 +99,7 @@ jobs:
           mkdir -p "out/${{ matrix.platform }}"
           cp build/bin/* "out/${{ matrix.platform }}/"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: engine-${{ matrix.platform }}
           path: out
@@ -110,9 +110,9 @@ jobs:
     needs: engine
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
 
@@ -122,7 +122,7 @@ jobs:
           sudo apt-get install -y libxxf86vm1 libxfixes3 libxi6 libxkbcommon0 libgl1 libegl1 libsm6 libxrender1
           pip install bpy==4.2.0
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: engine-*
           path: bin
@@ -138,7 +138,7 @@ jobs:
           mkdir -p "$BLENDER_USER_RESOURCES"
           python tests/feed_test.py dist
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: extension
           path: dist
@@ -159,9 +159,9 @@ jobs:
           - blender: "5.3.0"
             python: "3.13"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
 
@@ -174,7 +174,7 @@ jobs:
       - name: Install Blender's Python module
         run: pip install bpy==${{ matrix.blender }}
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: extension
           path: dist
@@ -194,9 +194,9 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: extension
           path: dist
