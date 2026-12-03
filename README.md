@@ -86,9 +86,20 @@ and builds the result back into Blender.
 ## Building
 
 Every push builds the engine for all platforms, packages the add-on, and
-runs it in Blender on Windows, Linux and macOS. Pushing a tag such as
-`v1.2.0` that matches the version in `blender_manifest.toml` publishes a
-release, and Blender picks it up from the address above.
+runs it in Blender on Windows, Linux and macOS.
+
+To publish a new version:
+
+1. Raise `version` in `addon/quadweave/blender_manifest.toml` (and in
+   `bl_info` in `__init__.py`), and add a section to `CHANGELOG.md`.
+2. Push to `main`.
+3. On the **Actions** tab open **Build**, press **Run workflow**, tick
+   **Publish a release** and run it.
+
+When every test has passed, the release is created with the zip and the
+update feed attached, and it is then installed once more through the
+public address to confirm users will get it. Blender shows the new version
+as an update.
 
 GitHub's macOS runners are sometimes in short supply, and a macOS job can
 be cancelled without ever starting. That is not a failure of the build:
