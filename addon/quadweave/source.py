@@ -9,6 +9,8 @@ import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
+from . import features
+
 DENSITY_GROUP = "QuadWeave Density"
 ENGINE_SIZE = 4.0
 AXES = (Vector((1.0, 0.0, 0.0)), Vector((0.0, 1.0, 0.0)), Vector((0.0, 0.0, 1.0)))
@@ -39,6 +41,7 @@ class SourceMesh:
         self.symmetry = (False, False, False)
         self.size = 1.0
         self.flat_sheet = False
+        self.soft_edges = False
         self._bvh = None
 
     @property
@@ -136,17 +139,17 @@ def _arrays(bm):
     return verts, tris
 
 
-def _collect_features(bm, settings):
-    """Edges the user marked, as (kind, face, edge-in-face) for the engine.
+def _collect_features(bm, settings, size):
+    """Feature edges for the engine as (kind, face, edge-in-face), plus a flag.
 
-    Angle-based edges are only added on top of marked ones. With nothing
-    marked the list stays empty and the engine runs its own detection,
-    which also filters out short, noisy feature fragments.
+    Marked edges are always used. Edges detected by angle are cleaned first,
+    and dropped altogether when they only catch fragments of soft edges; the
+    flag reports that.
     """
     crease = _crease_layer(bm) if settings.use_creases else None
     threshold = math.radians(settings.sharp_angle)
     marked = []
-    by_angle = []
+    detected = []
     for edge in bm.edges:
         faces = edge.link_faces
         if len(faces) != 2:
@@ -159,17 +162,31 @@ def _collect_features(bm, settings):
         ):
             marked.append(edge)
         elif settings.detect_angle and edge.calc_face_angle(0.0) > threshold:
-            by_angle.append(edge)
-    if not marked:
-        return []
-    features = []
-    for edge in marked + by_angle:
+            detected.append(edge)
+
+    soft = False
+    if detected:
+        bm.verts.index_update()
+        pairs = [(edge.verts[0].index, edge.verts[1].index) for edge in detected]
+        lengths = [edge.calc_length() for edge in detected]
+        border = {vert.index for edge in bm.edges if edge.is_boundary for vert in edge.verts}
+        kept, reliable = features.clean(pairs, lengths, size, border)
+        soft = not reliable
+        detected = [detected[index] for index in kept]
+
+    chosen = marked + detected
+    if chosen:
+        # With an explicit list the engine no longer adds open borders on
+        # its own, and those must stay feature lines.
+        chosen.extend(edge for edge in bm.edges if edge.is_boundary)
+    found = []
+    for edge in chosen:
         face = edge.link_faces[0]
         for index, loop in enumerate(face.loops):
             if loop.edge is edge:
-                features.append((1 if edge.is_convex else 0, face.index, index))
+                found.append((1 if edge.is_convex else 0, face.index, index))
                 break
-    return features
+    return found, soft
 
 
 def has_manual_features(settings):
@@ -253,8 +270,8 @@ def build_source(context, obj, settings):
             bm.normal_update()
 
         source.verts, source.tris = _arrays(bm)
-        if has_manual_features(settings):
-            source.features = _collect_features(bm, settings)
+        if has_manual_features(settings) or settings.detect_angle:
+            source.features, source.soft_edges = _collect_features(bm, settings, local_size)
     finally:
         bm.free()
 

@@ -258,8 +258,16 @@ target_link_libraries(qfp_io PUBLIC timekeeper quadretopology)
 #    so the working mesh resolution depended on whatever was in memory.
 set(QW_FIELD "${QW_ROOT}/components/field_computation")
 
+file(REMOVE_RECURSE "${GEN}/override")
+
+# Replaces one anchor in a header. The first patch of a header starts from
+# the upstream file, later ones build on the copy already patched.
 function(qw_patch_header name anchor replacement)
-  file(READ "${QW_FIELD}/${name}" content)
+  if(EXISTS "${GEN}/override/${name}")
+    file(READ "${GEN}/override/${name}" content)
+  else()
+    file(READ "${QW_FIELD}/${name}" content)
+  endif()
   string(FIND "${content}" "${anchor}" position)
   if(position EQUAL -1)
     message(FATAL_ERROR "${name} changed upstream; update its patch in CMakeLists.txt")
@@ -273,6 +281,10 @@ qw_patch_header(triangle_mesh_type.h "ScalarType Vol;" "ScalarType Vol=0;")
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/src/feature_patch.inc" FEATURE_PATCH)
 set(FEATURE_ANCHOR "RemPar.surfDistCheck = BPar.surf_dist_check;")
 qw_patch_header(mesh_manager.h "${FEATURE_ANCHOR}" "${FEATURE_ANCHOR}\n${FEATURE_PATCH}")
+
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/src/field_patch.inc" FIELD_PATCH)
+set(FIELD_ANCHOR "MeshFieldSmoother<MeshType>::AutoSetupParam(mesh,FieldParam,BPar.SharpFactor);")
+qw_patch_header(mesh_manager.h "${FIELD_ANCHOR}" "${FIELD_ANCHOR}\n${FIELD_PATCH}")
 
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/src/detail_patch.inc" DETAIL_PATCH)
 qw_patch_header(AutoRemesher.h

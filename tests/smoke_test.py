@@ -103,6 +103,34 @@ def main():
     assert rim >= 40, "cylinder rims were not kept as edge loops (%d rim vertices)" % rim
     print("hard surface: %d quads, %d rim vertices" % (count, rim))
 
+    # A lumpy box with soft edges: angle detection only catches pieces of
+    # each edge. The pieces must be dropped, leaving the eight poles of a
+    # plain box and no swirls on the faces.
+    bpy.ops.mesh.primitive_cube_add(size=1)
+    box = bpy.context.object
+    box.scale = (1, 1, 2)
+    bpy.ops.object.transform_apply(scale=True)
+    box.modifiers.new("Bevel", "BEVEL").width = 0.04
+    voxel = box.modifiers.new("Remesh", "REMESH")
+    voxel.mode = "VOXEL"
+    voxel.voxel_size = 0.02
+    texture = bpy.data.textures.new("Lumps", "CLOUDS")
+    texture.noise_scale = 0.6
+    lumps = box.modifiers.new("Displace", "DISPLACE")
+    lumps.texture = texture
+    lumps.strength = 0.03
+    lumps.texture_coords = "GLOBAL"
+    smooth = box.modifiers.new("Smooth", "SMOOTH")
+    smooth.iterations = 8
+    bpy.ops.object.convert(target="MESH")
+    soft, count = remesh(box, 1200)
+    from importlib import import_module
+
+    poles = import_module(ADDON + ".operators").runtime.results[-1].poles
+    assert close_to(count, 1200), count
+    assert poles <= 8, "soft box has %d poles; expected the 8 corners only" % poles
+    print("soft box: %d quads, %d poles" % (count, poles))
+
     select_only(result)
     assert bpy.ops.quadweave.add_detail() == {"FINISHED"}
     assert bpy.ops.quadweave.swap_original() == {"FINISHED"}

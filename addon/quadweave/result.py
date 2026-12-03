@@ -6,6 +6,7 @@ from itertools import chain
 import bpy
 import numpy as np
 
+from . import features
 from .source import transform
 
 PLANE_TOLERANCE = 2e-3
@@ -138,17 +139,48 @@ def transfer_materials(mesh, obj, source):
     mesh.polygons.foreach_set("material_index", indices)
 
 
-def apply_shading(mesh, smooth, sharp_angle):
+def apply_shading(mesh, smooth, sharp_angle, size):
+    """Smooth shading. ``sharp_angle`` is None when no edge loops were kept hard."""
     if not smooth:
         return
     mesh.polygons.foreach_set("use_smooth", np.ones(len(mesh.polygons), dtype=bool))
-    angle = math.radians(sharp_angle)
-    if hasattr(mesh, "set_sharp_from_angle"):
-        mesh.set_sharp_from_angle(angle=angle)
-    elif hasattr(mesh, "use_auto_smooth"):
-        mesh.use_auto_smooth = True
-        mesh.auto_smooth_angle = angle
+    if sharp_angle is not None:
+        angle = math.radians(sharp_angle)
+        if hasattr(mesh, "set_sharp_from_angle"):
+            mesh.set_sharp_from_angle(angle=angle)
+            _drop_sharp_fragments(mesh, size)
+        elif hasattr(mesh, "use_auto_smooth"):
+            mesh.use_auto_smooth = True
+            mesh.auto_smooth_angle = angle
     mesh.update()
+
+
+def _drop_sharp_fragments(mesh, size):
+    """Keep sharp shading only on edges that form real lines, not stray pieces."""
+    attribute = mesh.attributes.get("sharp_edge")
+    if attribute is None:
+        return
+    sharp = np.zeros(len(mesh.edges), dtype=bool)
+    attribute.data.foreach_get("value", sharp)
+    indices = np.flatnonzero(sharp)
+    if not len(indices):
+        return
+    edge_verts = np.zeros(len(mesh.edges) * 2, dtype=np.int32)
+    mesh.edges.foreach_get("vertices", edge_verts)
+    edge_verts = edge_verts.reshape(-1, 2)
+    loop_edges = np.zeros(len(mesh.loops), dtype=np.int32)
+    mesh.loops.foreach_get("edge_index", loop_edges)
+    border_edges = np.bincount(loop_edges, minlength=len(mesh.edges)) == 1
+    border = set(edge_verts[border_edges].ravel().tolist())
+    edge_verts = edge_verts[indices]
+    coords = np.zeros(len(mesh.vertices) * 3, dtype=np.float32)
+    mesh.vertices.foreach_get("co", coords)
+    coords = coords.reshape(-1, 3)
+    lengths = np.linalg.norm(coords[edge_verts[:, 0]] - coords[edge_verts[:, 1]], axis=1)
+    kept, _ = features.clean([tuple(pair) for pair in edge_verts.tolist()], lengths.tolist(), size, border)
+    sharp[:] = False
+    sharp[indices[kept]] = True
+    attribute.data.foreach_set("value", sharp)
 
 
 def create_object(context, original, mesh, name):

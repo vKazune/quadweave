@@ -77,7 +77,11 @@ the object's local axis, so the result is exactly symmetric.
 
 - **Detect Sharp Edges** and **Angle** — edges sharper than the angle
   become hard edge loops. For bevelled parts, lower the angle until the
-  bevel edges are caught (20 to 25 works for most bevels).
+  bevel edges are caught (20 to 25 works for most bevels). On soft or
+  sculpted shapes, where only pieces of each edge are that sharp, the
+  pieces are ignored and the flow follows the surface; the panel tells you
+  when that happened. To force loops there, mark the edges and use
+  **Follow**.
 - **Follow: Marked Sharp, UV Seams, Creases, Material Borders** — edge
   loops run along the edges you marked, including on smooth surfaces.
 

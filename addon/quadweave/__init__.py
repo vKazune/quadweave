@@ -3,7 +3,7 @@
 bl_info = {
     "name": "QuadWeave",
     "author": "vKazune",
-    "version": (1, 1, 0),
+    "version": (1, 1, 1),
     "blender": (4, 2, 0),
     "location": "3D Viewport > Sidebar > QuadWeave",
     "description": "Automatic quad remeshing with clean edge flow",

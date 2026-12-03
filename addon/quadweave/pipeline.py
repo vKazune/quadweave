@@ -15,7 +15,7 @@ import types
 from . import density, engine, meshio, result
 from .source import SourceError, build_source
 
-ENGINE_REVISION = "qw-bimdf-7"
+ENGINE_REVISION = "qw-bimdf-8"
 COUNT_TOLERANCE = 0.04
 MAX_ATTEMPTS = 3
 CACHE_KEEP = 10
@@ -127,9 +127,8 @@ class RemeshJob:
 
     def _prepare(self, source, prep_exe):
         settings = self.settings
-        sharp_angle = settings.sharp_angle if settings.detect_angle and not source.features else -1.0
         detail = engine.DETAIL_FACTORS[settings.detail]
-        digest = source.digest((sharp_angle, detail, ENGINE_REVISION))
+        digest = source.digest((detail, engine.FIELD_CURVATURE, engine.FIELD_RING, ENGINE_REVISION))
         root = cache_root(self.cache_dir)
         self.workdir = os.path.join(root, digest)
         os.makedirs(self.workdir, exist_ok=True)
@@ -142,7 +141,7 @@ class RemeshJob:
             return
 
         meshio.write_obj(os.path.join(self.workdir, "mesh.obj"), source.engine_verts(), source.tris)
-        engine.write_prep_config(self.workdir, sharp_angle)
+        engine.write_prep_config(self.workdir)
         args = [prep_exe, "mesh.obj", "2", "prep.txt"]
         if source.features:
             meshio.write_sharp(os.path.join(self.workdir, "mesh.sharp"), source.features)
@@ -150,7 +149,11 @@ class RemeshJob:
 
         self.message = "Analysing surface flow"
         expected = (6.0 + len(source.tris) / 20000.0) / detail ** 2
-        env = {"QUADWEAVE_DETAIL": "%g" % detail}
+        env = {
+            "QUADWEAVE_DETAIL": "%g" % detail,
+            "QUADWEAVE_FIELD_CURVATURE": "%g" % engine.FIELD_CURVATURE,
+            "QUADWEAVE_FIELD_RING": "%d" % engine.FIELD_RING,
+        }
         code, process = yield from self._stage(args, 0.08, 0.70, expected, env)
         outputs = ("mesh_rem_p0.obj", "mesh_rem_p0.patch", "mesh_rem_p0.corners")
         if code != 0 or not all(os.path.exists(os.path.join(self.workdir, name)) for name in outputs):
@@ -209,6 +212,8 @@ class RemeshJob:
             source = build_source(self.context, obj, settings)
         except SourceError as error:
             raise JobError(str(error))
+        if source.soft_edges:
+            self.stats.warnings.append("Edges are too soft to detect reliably; following the surface instead")
         if source.flat_sheet:
             self.stats.warnings.append("Flat open sheets often come out distorted; add thickness first")
         self.progress = 0.08
@@ -265,7 +270,7 @@ class RemeshJob:
             mesh = result.build_mesh(name, final_verts, final_faces)
             if settings.transfer_materials:
                 result.transfer_materials(mesh, obj, source)
-            result.apply_shading(mesh, settings.shade_smooth, settings.sharp_angle)
+            result.apply_shading(mesh, settings.shade_smooth, settings.sharp_angle if source.features else None, source.size)
             new_object = result.create_object(self.context, obj, mesh, name)
             new_object.quadweave_source = obj
             if settings.show_wireframe:

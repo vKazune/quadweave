@@ -21,6 +21,14 @@ These two files are copies of upstream QuadWild Bi-MDF sources
   the user marked. For detected edges the cut-off now follows the detection
   angle when that is set below 25 degrees.
 
+`field_patch.inc` — also inserted into the copy of `mesh_manager.h`
+- `QUADWEAVE_FIELD_CURVATURE` (0 to 1) and `QUADWEAVE_FIELD_RING` (1 to 12)
+  override how strongly the flow field follows curvature and over how many
+  rings of faces curvature is estimated, where no feature lines force the
+  flow. Upstream uses 0.3 and 3, which follows small bumps closely enough to
+  put stray poles on lumpy, flat-ish surfaces. Without the variables the
+  upstream values apply.
+
 `detail_patch.inc` — prepended to a build-tree copy of
 `components/field_computation/AutoRemesher.h`
 - `QUADWEAVE_DETAIL` (environment variable, edge length factor between 0.2

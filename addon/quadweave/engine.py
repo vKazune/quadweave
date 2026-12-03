@@ -14,7 +14,9 @@ ADDON_DIR = os.path.dirname(os.path.abspath(__file__))
 PREP_NAME = "quadwild"
 QUAD_NAME = "quad_from_patches"
 
-PREP_CONFIG = "do_remesh 1\nsharp_feature_thr {sharp_angle:g}\nalpha 0.01\nscaleFact 1\n"
+# Feature edges are found by the add-on and passed in explicitly, so the
+# engine's own detection stays off (threshold -1).
+PREP_CONFIG = "do_remesh 1\nsharp_feature_thr -1\nalpha 0.01\nscaleFact 1\n"
 
 QUAD_CONFIG = """alpha {alpha:g}
 ilpMethod 1
@@ -69,6 +71,13 @@ SATSUMA_JSON = """{
 
 DETAIL_FACTORS = {"NORMAL": 1.0, "HIGH": 0.7, "ULTRA": 0.5}
 
+# How the flow field follows curvature where no edge loops are forced. The
+# engine's own defaults (weight 0.3, 3-ring estimate) chase every small bump,
+# which puts stray poles and swirls on lumpy, flat-ish surfaces. A wider
+# estimate and a slightly lower weight keep the flow on the real shape.
+FIELD_CURVATURE = 0.2
+FIELD_RING = 8
+
 
 class EngineError(RuntimeError):
     pass
@@ -112,9 +121,9 @@ def find_binaries(custom_dir=""):
     return paths[0], paths[1]
 
 
-def write_prep_config(workdir, sharp_angle):
+def write_prep_config(workdir):
     with open(os.path.join(workdir, "prep.txt"), "w", newline="\n") as handle:
-        handle.write(PREP_CONFIG.format(sharp_angle=sharp_angle))
+        handle.write(PREP_CONFIG)
 
 
 def write_quad_config(workdir, scale, alpha, align_singularities):
