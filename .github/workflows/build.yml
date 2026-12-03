@@ -213,3 +213,35 @@ jobs:
           python3 tools/release_notes.py "${version}" > notes.md
           gh release create "${GITHUB_REF_NAME}" "dist/quadweave-${version}.zip" dist/index.json \
             --title "QuadWeave ${version}" --notes-file notes.md
+
+  verify-feed:
+    name: Install the release through the public feed
+    needs: release
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Install system libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxxf86vm1 libxfixes3 libxi6 libxkbcommon0 libgl1 libegl1 libsm6 libxrender1
+
+      - name: Install Blender's Python module
+        run: pip install bpy==4.2.0
+
+      - name: Install from GitHub and remesh
+        env:
+          BLENDER_USER_RESOURCES: ${{ runner.temp }}/blender-feed
+        run: |
+          mkdir -p "$BLENDER_USER_RESOURCES"
+          export QUADWEAVE_EXPECT_VERSION="${GITHUB_REF_NAME#v}"
+          python tests/feed_test.py "https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/index.json"

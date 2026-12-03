@@ -90,6 +90,10 @@ runs it in Blender on Windows, Linux and macOS. Pushing a tag such as
 `v1.2.0` that matches the version in `blender_manifest.toml` publishes a
 release, and Blender picks it up from the address above.
 
+GitHub's macOS runners are sometimes in short supply, and a macOS job can
+be cancelled without ever starting. That is not a failure of the build:
+open the run on the Actions tab and choose **Re-run failed jobs**.
+
 To build locally, see [engine/BUILDING.md](engine/BUILDING.md), then:
 
 ```

@@ -1,10 +1,12 @@
 """Check the update feed the way Blender uses it.
 
     python tests/feed_test.py dist
+    python tests/feed_test.py https://github.com/vKazune/quadweave/releases/latest/download/index.json
 
-Serves the folder on localhost behind a redirect, like the
-``releases/latest/download/`` address on GitHub, adds it to Blender as a
-remote repository, and installs QuadWeave from it.
+Given a folder, serves it on localhost behind a redirect, like the
+``releases/latest/download/`` address on GitHub. Given an address, uses it
+as it is. Either way the feed is added to Blender as a remote repository
+and QuadWeave is installed from it and run.
 """
 
 import functools
@@ -33,10 +35,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
 
 def main():
-    folder = os.path.abspath(sys.argv[-1])
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Handler, directory=folder))
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    url = "http://127.0.0.1:%d/latest/download/index.json" % server.server_address[1]
+    url = sys.argv[-1]
+    if not url.startswith(("http://", "https://")):
+        folder = os.path.abspath(url)
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Handler, directory=folder))
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        url = "http://127.0.0.1:%d/latest/download/index.json" % server.server_address[1]
 
     bpy.ops.wm.read_factory_settings(use_empty=True)
     preferences = bpy.context.preferences
@@ -53,7 +57,15 @@ def main():
     assert hasattr(bpy.types.Scene, "quadweave")
     bpy.ops.mesh.primitive_monkey_add()
     assert bpy.ops.quadweave.remesh("EXEC_DEFAULT") == {"FINISHED"}
-    print("feed ok: installed %s from %s with Blender %s" % (modules[0], url, bpy.app.version_string))
+    import tomllib
+    from importlib import import_module
+
+    folder = os.path.dirname(import_module(modules[0]).__file__)
+    with open(os.path.join(folder, "blender_manifest.toml"), "rb") as handle:
+        version = tomllib.load(handle)["version"]
+    expected = os.environ.get("QUADWEAVE_EXPECT_VERSION")
+    assert not expected or version == expected, "feed served %s, expected %s" % (version, expected)
+    print("feed ok: installed %s %s from %s with Blender %s" % (modules[0], version, url, bpy.app.version_string))
 
 
 if __name__ == "__main__":
